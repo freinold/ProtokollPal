@@ -77,14 +77,36 @@ the script then waits and calls the backend route again. Default CI leaves this
 variable unset, so a fresh-login success must not be reported as proof of
 refresh-before-relay. Refresh remains production hardening work.
 
+## Browser-equivalent upload smoke test
+
+With the local stack running, execute from the repository root:
+
+```bash
+uv run --no-project \
+  --with requests==2.34.2 \
+  --with beautifulsoup4==4.15.0 \
+  python scripts/smoke_browser_upload.py
+```
+
+This uses an HTTP client, not a GUI browser, against the real RefArch gateway,
+Keycloak, backend, and RustFS. It proves the authorization-code login, backend
+format registry, mandatory `XSRF-TOKEN`/`X-XSRF-TOKEN` exchange, upload intent,
+allowed and rejected CORS preflights, direct presigned PUT, content-validated
+completion, anonymous private-object denial, version-pinned overwrite behavior,
+idempotent completion replay, and completed-upload abort rejection. Direct
+storage calls use a dedicated session without gateway cookies. The script never
+prints access tokens, session cookies, or presigned URLs.
+
 ## CI
 
 CI installs Podman and `podman-compose` 1.6.0, starts a rootless Podman socket
 for Testcontainers, and uses `podman compose` for image and stack validation.
 Integration tests are not optional or silently skipped. The `containers` job
-covers machine client routes and a fresh browser authorization-code login.
-Startup is bounded to 180 seconds because the pinned provider's dependency wait
-can otherwise block indefinitely; failure output includes container health
+covers machine client routes, a fresh browser authorization-code login, and the
+browser-equivalent gateway/RustFS upload flow with CSRF, restricted CORS,
+private-object, and version-pinning checks. Startup is bounded to 180 seconds
+because the pinned provider's dependency wait can otherwise block indefinitely;
+failure output includes container health
 status and logs. The independent `sbom` job generates and validates the full
 CycloneDX aggregate.
 

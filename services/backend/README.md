@@ -11,7 +11,7 @@ mvn test
 mvn spring-boot:run
 ```
 
-`mvn test` runs fast unit tests. `mvn verify` also runs the PostgreSQL Testcontainers integration test through Maven Failsafe. Configure the rootless Podman socket first as described in `docs/testing.md`:
+`mvn test` runs fast unit tests. `mvn verify` also runs the PostgreSQL and real RustFS Testcontainers integration tests through Maven Failsafe, including single/multipart upload, authorization, validation, resume, expiry, abort, and version pinning. Configure the rootless Podman socket first as described in `docs/testing.md`:
 
 ```bash
 export DOCKER_HOST=unix://${XDG_RUNTIME_DIR}/podman/podman.sock

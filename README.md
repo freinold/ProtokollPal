@@ -4,7 +4,7 @@ ProtokollPal is a microservices application for media upload, audio preprocessin
 
 ## Current status
 
-This repository contains the initial development scaffold, not the business features yet. The planned AI integration is Mistral-only. Local pyannote diarization is deliberately deferred to a later phase; see `docs/roadmap.md` and `docs/adr/0003-defer-local-pyannote-diarization.md`.
+The foundation and authorized media-upload vertical slice are implemented: MP4, WAV, MP3, M4A, FLAC, and OPUS/OGG intents, direct private RustFS uploads up to 2 GB, single/multipart resume, content and size validation, and version-pinned originals. FFmpeg preprocessing, transcription, diarization, editing, LLM revision, and exports remain planned. The AI integration is Mistral-only. Local pyannote diarization is deliberately deferred to a later phase; see `docs/roadmap.md` and `docs/adr/0003-defer-local-pyannote-diarization.md`.
 
 **TDD is mandatory.** Read [CONSTITUTION.md](CONSTITUTION.md) and [docs/testing.md](docs/testing.md) before contributing.
 
@@ -75,13 +75,13 @@ podman compose config --quiet
 
 Unit tests, Testcontainers integration tests, and the required Podman socket setup are documented in [docs/testing.md](docs/testing.md). Integration tests fail explicitly when Podman is unavailable; they are never silently skipped.
 
-CI includes `scripts/smoke_browser_login.py`, which follows a fresh Keycloak authorization-code login and calls the browser `/api/*` routes with the resulting session. The default run does not prove refresh-before-relay; an optional expiry test is documented in the testing guide.
+CI includes `scripts/smoke_browser_login.py` and `scripts/smoke_browser_upload.py`. They follow a fresh Keycloak authorization-code login, call the browser `/api/*` routes with the resulting session and CSRF token, and verify direct presigned RustFS upload, restricted CORS, private objects, and version pinning. The default run does not prove refresh-before-relay; an optional expiry test is documented in the testing guide.
 
 Full CycloneDX 1.7 SBOMs cover application dependencies, development/build dependencies, and application/infrastructure OCI images. CI merges and validates the required inputs and uploads the `protokollpal-sbom` artifact; see [sbom/README.md](sbom/README.md).
 
 ## Task tracking
 
-Planned work is tracked in [GitHub Issues](https://github.com/freinold/ProtokollPal/issues). The current foundation is [#1](https://github.com/freinold/ProtokollPal/issues/1), logo and brand assets are [#2](https://github.com/freinold/ProtokollPal/issues/2), and the deferred local-pyannote evaluation is [#9](https://github.com/freinold/ProtokollPal/issues/9). The initial Mistral Voice Playground UX/feature reference is [#12](https://github.com/freinold/ProtokollPal/issues/12), documented in [docs/reference/mistral-voice-playground.md](docs/reference/mistral-voice-playground.md).
+Planned work is tracked in [GitHub Issues](https://github.com/freinold/ProtokollPal/issues). The foundation is [#1](https://github.com/freinold/ProtokollPal/issues/1), logo and brand assets are [#2](https://github.com/freinold/ProtokollPal/issues/2), current media upload work is [#3](https://github.com/freinold/ProtokollPal/issues/3), and the deferred local-pyannote evaluation is [#9](https://github.com/freinold/ProtokollPal/issues/9). The initial Mistral Voice Playground UX/feature reference is [#12](https://github.com/freinold/ProtokollPal/issues/12), documented in [docs/reference/mistral-voice-playground.md](docs/reference/mistral-voice-playground.md).
 
 ## Security and licensing
 

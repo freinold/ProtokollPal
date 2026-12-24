@@ -1,6 +1,6 @@
 # ProtokollPal frontend
 
-Minimal Vue 3, TypeScript, Vite, and Vuetify 3 application shell. Backend integration and feature logic are intentionally not implemented yet.
+Vue 3, TypeScript, Vite, and standard Vuetify 3 application. The upload view loads the backend format registry, handles RefArch CSRF, uploads directly to presigned RustFS URLs with progress, and resumes saved single or multipart sessions. Transcription and editing views remain scaffolded for later phases.
 
 ## Requirements
 

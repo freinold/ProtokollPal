@@ -1,6 +1,6 @@
 # Feature roadmap
 
-## Phase 1 — Foundation scaffold (current)
+## Phase 1 — Foundation scaffold (completed)
 
 - Monorepo and Git repository.
 - Prebuilt RefArch Gateway 1.10.2 with Keycloak OIDC, cookie-to-JWT mapping, and token relay; no custom gateway code.
@@ -10,9 +10,9 @@
 - Podman Compose with Keycloak, PostgreSQL, and RustFS.
 - Mandatory TDD, Testcontainers integration tests, OCI builds, and CI checks.
 - Fresh browser OIDC/login relay smoke tests and full CycloneDX 1.7 SBOMs for application, development, and infrastructure components.
-- Initial Mistral Voice Playground UX/feature reference documented; business features remain unimplemented.
+- Initial Mistral Voice Playground UX/feature reference documented; later business features are tracked separately.
 
-## Phase 2 — Media and transcription vertical slice
+## Phase 2 — Media and transcription vertical slice (current)
 
 - Variable audio/video upload up to 2 GB using authorized, short-lived presigned RustFS uploads.
 - FFmpeg content validation and preprocessing: extraction, mono downmix, 16 kHz PCM WAV, loudness normalization.
