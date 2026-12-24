@@ -1,4 +1,5 @@
 import type { MediaFormat, UploadApi, UploadIntent, UploadProgress } from '@/api/uploads'
+import { UploadApiError } from '@/api/uploads'
 
 /** Matches the backend intent limit (2 GB, enforced again at completion). */
 export const MAX_UPLOAD_SIZE_BYTES = 2_000_000_000
@@ -147,14 +148,20 @@ export async function uploadMediaFile(options: UploadMediaOptions): Promise<Uplo
   async function resumeOrCreateIntent(format: MediaFormat): Promise<UploadIntent> {
     const session = readUploadSession()
     if (session && session.filename === file.name && session.sizeBytes === file.size) {
-      const existing = await api.getUpload(session.uploadId)
-      if (existing.status === 'COMPLETED') {
-        return existing
+      try {
+        const existing = await api.getUpload(session.uploadId)
+        if (existing.status === 'COMPLETED') {
+          return existing
+        }
+        if (existing.status === 'INTENT_CREATED' || existing.status === 'UPLOADING') {
+          return existing
+        }
+      } catch (error) {
+        if (!(error instanceof UploadApiError) || error.status !== 410) {
+          throw error
+        }
       }
-      if (existing.status === 'INTENT_CREATED' || existing.status === 'UPLOADING') {
-        return existing
-      }
-      // ABORTED or FAILED uploads cannot be resumed; start a fresh intent.
+      // Expired and non-resumable uploads require a fresh intent.
       clearUploadSession()
     }
     const created = await api.createIntent({

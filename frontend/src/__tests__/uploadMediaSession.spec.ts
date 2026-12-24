@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import type { MediaFormat, UploadApi, UploadIntent, UploadProgress } from '@/api/uploads'
+import { UploadApiError } from '@/api/uploads'
 import { uploadMediaFile, UPLOAD_SESSION_STORAGE_KEY } from '@/uploads/uploadMedia'
 
 const wavFormat: MediaFormat = {
@@ -128,6 +129,30 @@ describe('uploadMediaFile session handling', () => {
     expect(api.createIntent).toHaveBeenCalledTimes(1)
     expect(api.completeUpload).toHaveBeenCalledWith('fresh-id')
     expect(result.status).toBe('COMPLETED')
+  })
+
+  it('starts a fresh intent when the persisted session has expired', async () => {
+    const file = mediaFile('voice.wav')
+    seedSession({
+      uploadId: 'expired-id',
+      filename: file.name,
+      sizeBytes: file.size,
+      formatId: 'wav',
+    })
+    const api = apiFor(intent({ id: 'expired-id', status: 'INTENT_CREATED' }))
+    vi.mocked(api.getUpload).mockRejectedValue(new UploadApiError(410, 'Upload intent has expired'))
+    vi.mocked(api.createIntent).mockImplementation(async () =>
+      intent({ id: 'fresh-id', status: 'INTENT_CREATED' }),
+    )
+    vi.mocked(api.completeUpload).mockImplementation(async () =>
+      intent({ id: 'fresh-id', status: 'COMPLETED' }),
+    )
+
+    const result = await uploadMediaFile({ file, formats, api })
+
+    expect(api.createIntent).toHaveBeenCalledTimes(1)
+    expect(api.completeUpload).toHaveBeenCalledWith('fresh-id')
+    expect(result.id).toBe('fresh-id')
   })
 
   it('emits a failed progress event before rejecting', async () => {

@@ -105,6 +105,7 @@ class FakeXMLHttpRequest {
 }
 
 beforeEach(() => {
+  document.cookie = 'XSRF-TOKEN=; Max-Age=0; Path=/'
   FakeXMLHttpRequest.instances = []
   vi.stubGlobal('fetch', vi.fn())
   vi.stubGlobal('XMLHttpRequest', FakeXMLHttpRequest)
@@ -141,6 +142,17 @@ describe('createUploadApi backend calls', () => {
       format: 'wav',
     })
     expect(result).toEqual(created)
+  })
+
+  it('echoes the RefArch XSRF cookie in a header on unsafe requests', async () => {
+    document.cookie = 'XSRF-TOKEN=test%20csrf%2Ftoken; Path=/'
+    vi.mocked(fetch).mockResolvedValue(jsonResponse(intent({ status: 'COMPLETED' })))
+    const api = createUploadApi()
+
+    await api.completeUpload('abc')
+
+    const [, init] = vi.mocked(fetch).mock.calls[0]
+    expect(new Headers(init?.headers).get('X-XSRF-TOKEN')).toBe('test csrf/token')
   })
 
   it('fetches the server-side upload state for resume', async () => {

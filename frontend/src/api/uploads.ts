@@ -108,11 +108,36 @@ export function createUploadApi(baseUrl: string = UPLOADS_API_BASE_URL): UploadA
 }
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init)
+  const response = await fetch(url, withRefarchCsrfToken(init))
   if (!response.ok) {
     throw new UploadApiError(response.status, await responseErrorMessage(response))
   }
   return (await response.json()) as T
+}
+
+function withRefarchCsrfToken(init?: RequestInit): RequestInit | undefined {
+  const method = (init?.method ?? 'GET').toUpperCase()
+  if (['GET', 'HEAD', 'TRACE', 'OPTIONS'].includes(method) || typeof document === 'undefined') {
+    return init
+  }
+  const cookie = document.cookie
+    .split(';')
+    .map((part) => part.trim())
+    .find((part) => part.startsWith('XSRF-TOKEN='))
+  if (!cookie) {
+    return init
+  }
+
+  const encodedToken = cookie.slice('XSRF-TOKEN='.length)
+  let token = encodedToken
+  try {
+    token = decodeURIComponent(encodedToken)
+  } catch {
+    // Send the raw cookie value if it contains a malformed escape sequence.
+  }
+  const headers = new Headers(init?.headers)
+  headers.set('X-XSRF-TOKEN', token)
+  return { ...init, headers }
 }
 
 async function responseErrorMessage(response: Response): Promise<string> {
