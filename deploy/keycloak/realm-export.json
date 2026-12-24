@@ -73,6 +73,7 @@
   ],
   "users": [
     {
+      "id": "708334d1-7b71-4671-8746-87adfdae5a2c",
       "username": "demo",
       "enabled": true,
       "emailVerified": true,

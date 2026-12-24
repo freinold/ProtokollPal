@@ -71,6 +71,13 @@ def test_backend_and_ai_share_the_configured_media_bucket() -> None:
     assert "RUSTFS_BUCKET" not in services["backend"]["environment"]
 
 
+def test_demo_user_has_stable_keycloak_subject_id() -> None:
+    realm = json.loads((ROOT / "deploy/keycloak/realm-export.json").read_text())
+    demo_user = next(user for user in realm["users"] if user["username"] == "demo")
+
+    assert demo_user.get("id") == "708334d1-7b71-4671-8746-87adfdae5a2c"
+
+
 def test_keycloak_issuer_uses_fixed_external_hostname() -> None:
     compose = load_compose()
     services = compose["services"]
