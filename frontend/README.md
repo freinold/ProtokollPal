@@ -46,7 +46,7 @@ On a host without Node.js 26, install dependencies and start the development ser
 ```sh
 podman run --rm -it --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e npm_config_cache=/tmp/npm-cache \
-  -v "$PWD":/app -w /app -p 5173:5173 node:26.15.1-alpine \
+  -v "$PWD":/app -w /app -p 5173:5173 docker.io/library/node:26.15.1-alpine \
   sh -c 'npx --yes pnpm@12.30.1 install && npx --yes pnpm@12.30.1 dev --host 0.0.0.0'
 ```
 

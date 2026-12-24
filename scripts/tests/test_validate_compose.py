@@ -46,6 +46,6 @@ def test_gateway_environment_accepts_compose_list_form(tmp_path: Path) -> None:
 
 def test_healthy_dependency_without_any_probe_is_rejected(tmp_path: Path) -> None:
     compose = copy.deepcopy(load_compose())
-    compose["services"]["frontend"] = {"image": "nginx:stable-alpine"}
+    compose["services"]["frontend"] = {"image": "docker.io/library/nginx:stable-alpine"}
     with pytest.raises(ValueError, match="no Compose or Dockerfile HEALTHCHECK"):
         validate(write_compose(tmp_path, compose))

@@ -14,7 +14,7 @@ pytestmark = pytest.mark.integration
 def test_postgres_accepts_queries() -> None:
     with (
         PostgresContainer(
-            "postgres:19-alpine",
+            "docker.io/library/postgres:19-alpine",
             username="protokollpal",
             password="protokollpal-dev",
             dbname="protokollpal",
@@ -37,7 +37,7 @@ def test_rustfs_supports_s3_bucket_and_object_operations() -> None:
     secret_key = "test-secret"
     bucket = "protokollpal-test"
     container = (
-        DockerContainer("rustfs/rustfs:1.1.0")
+        DockerContainer("docker.io/rustfs/rustfs:1.1.0")
         .with_env("RUSTFS_ACCESS_KEY", access_key)
         .with_env("RUSTFS_SECRET_KEY", secret_key)
         .with_exposed_ports(9000)
