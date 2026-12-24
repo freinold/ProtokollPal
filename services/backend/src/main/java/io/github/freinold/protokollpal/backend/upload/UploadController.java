@@ -1,6 +1,8 @@
 package io.github.freinold.protokollpal.backend.upload;
 
 import jakarta.validation.Valid;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -18,6 +20,8 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/v1/uploads")
 public class UploadController {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(UploadController.class);
 
     private final MediaUploadService service;
     private final MediaFormatRegistry formats;
@@ -44,7 +48,7 @@ public class UploadController {
         @Valid @RequestBody UploadDtos.IntentRequest request,
         @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.createIntent(request, jwt.getSubject());
+        return service.createIntent(request, subject(jwt));
     }
 
     @GetMapping("/{id}")
@@ -52,7 +56,7 @@ public class UploadController {
         @PathVariable UUID id,
         @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.getUpload(id, jwt.getSubject());
+        return service.getUpload(id, subject(jwt));
     }
 
     @PostMapping("/{id}/parts/{partNumber}")
@@ -61,7 +65,7 @@ public class UploadController {
         @PathVariable int partNumber,
         @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.createPartUpload(id, partNumber, jwt.getSubject());
+        return service.createPartUpload(id, partNumber, subject(jwt));
     }
 
     @PostMapping("/{id}/complete")
@@ -69,7 +73,7 @@ public class UploadController {
         @PathVariable UUID id,
         @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.completeUpload(id, jwt.getSubject());
+        return service.completeUpload(id, subject(jwt));
     }
 
     @PostMapping("/{id}/abort")
@@ -77,6 +81,18 @@ public class UploadController {
         @PathVariable UUID id,
         @AuthenticationPrincipal Jwt jwt
     ) {
-        return service.abortUpload(id, jwt.getSubject());
+        return service.abortUpload(id, subject(jwt));
+    }
+
+    static String subject(Jwt jwt) {
+        if (jwt == null) {
+            throw new UploadException(HttpStatus.FORBIDDEN, "Authenticated subject is required");
+        }
+        String subject = jwt.getSubject();
+        if (subject == null || subject.isBlank()) {
+            LOGGER.warn("JWT subject is missing; available claims: {}", jwt.getClaims().keySet());
+            throw new UploadException(HttpStatus.FORBIDDEN, "Authenticated subject is required");
+        }
+        return subject;
     }
 }
