@@ -118,7 +118,7 @@ public class RustfsStorage {
         return execute(() -> client.createMultipartUpload(CreateMultipartUploadRequest.builder()
             .bucket(upload.bucket)
             .key(upload.objectKey)
-            .build()).uploadId();
+            .build()).uploadId());
     }
 
     public void abortMultipartUpload(MediaUpload upload) {
