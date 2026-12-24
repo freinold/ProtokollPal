@@ -31,7 +31,7 @@ class MediaFormatRegistryTest {
         assertTrue(registry.findByFilename("sound.flac").orElseThrow().matches(
             "fLaC".getBytes(StandardCharsets.US_ASCII)));
         assertTrue(registry.findByFilename("sound.opus").orElseThrow().matches(ogg("OpusHead")));
-        assertTrue(registry.findByFilename("sound.ogg").orElseThrow().matches(ogg("\u0001vorbis")));
+        assertTrue(registry.findByFilename("sound.ogg").orElseThrow().matches(ogg("\001vorbis")));
 
         byte[] plainText = "not media".getBytes(StandardCharsets.UTF_8);
         for (MediaFormatDefinition format : registry.all()) {

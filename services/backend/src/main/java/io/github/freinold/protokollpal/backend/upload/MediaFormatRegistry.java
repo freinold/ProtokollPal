@@ -59,7 +59,7 @@ public class MediaFormatRegistry {
                 content -> matchesOggCodec(content, "OpusHead")),
             new MediaFormatDefinition(
                 "ogg", "ogg", "audio/ogg", MediaKind.AUDIO,
-                content -> matchesOggCodec(content, "OpusHead", "\001vorbis", "\200theora")));
+                content -> matchesOggCodec(content, "OpusHead", "\001vorbis", "\200theora"))));
     }
 
     public List<MediaFormatDefinition> all() {

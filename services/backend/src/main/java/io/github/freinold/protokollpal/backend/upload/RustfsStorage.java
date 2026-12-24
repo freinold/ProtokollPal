@@ -94,7 +94,7 @@ public class RustfsStorage {
         execute(() -> client.putBucketCors(PutBucketCorsRequest.builder()
             .bucket(storageProperties.bucket())
             .corsConfiguration(CORSConfiguration.builder()
-                .rules(CORSRule.builder()
+                .corsRules(CORSRule.builder()
                     .allowedOrigins(storageProperties.corsAllowedOrigins())
                     .allowedMethods("PUT")
                     .allowedHeaders("*")
