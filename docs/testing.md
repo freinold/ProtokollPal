@@ -67,7 +67,9 @@ access tokens or cookie values.
 Keycloak marks localhost cookies `Secure` even on HTTP. The smoke client mirrors
 trustworthy-loopback browser behavior only for loopback URLs; non-loopback HTTP
 remains blocked by the standard cookie policy. No Keycloak security setting is
-disabled.
+disabled. The session reapplies this policy to the per-request cookie jar created
+by `requests`; helper tests cover a real loopback HTTP exchange containing both
+regular and `Secure` cookies.
 
 The demo realm's access-token lifetime is 300 seconds. To exercise refresh after
 expiry explicitly, set `VERIFY_TOKEN_REFRESH_SECONDS=305` for the same command;

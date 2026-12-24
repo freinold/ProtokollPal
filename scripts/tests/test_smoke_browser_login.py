@@ -1,5 +1,7 @@
 import importlib.util
+import threading
 import urllib.request
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -99,3 +101,49 @@ def test_create_session_uses_loopback_cookie_policy() -> None:
         )
     finally:
         session.close()
+
+
+def test_loopback_session_sends_secure_cookie_over_http() -> None:
+    received_cookie_names: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            if self.path == "/set":
+                self.send_response(200)
+                self.send_header("Set-Cookie", "SESSION=test-value; Path=/")
+                self.send_header(
+                    "Set-Cookie",
+                    "AUTH_SESSION_ID=test-value; Secure; Path=/; SameSite=None",
+                )
+                self.end_headers()
+                return
+
+            cookie_header = self.headers.get("Cookie", "")
+            names = {
+                part.split("=", 1)[0].strip() for part in cookie_header.split(";") if part.strip()
+            }
+            received_cookie_names.extend(names)
+            required_names = {"AUTH_SESSION_ID", "SESSION"}
+            self.send_response(200 if required_names <= names else 400)
+            self.end_headers()
+
+        def log_message(self, _format: str, *args: object) -> None:
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    session = smoke_browser_login.create_session()
+    try:
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        assert session.get(f"{base_url}/set", timeout=5).status_code == 200
+
+        response = session.get(f"{base_url}/check", timeout=5)
+
+        assert response.status_code == 200
+        assert set(received_cookie_names) == {"AUTH_SESSION_ID", "SESSION"}
+    finally:
+        session.close()
+        server.shutdown()
+        thread.join()
+        server.server_close()

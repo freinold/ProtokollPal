@@ -10,6 +10,7 @@ from urllib.parse import urljoin, urlsplit
 
 import requests
 from bs4 import BeautifulSoup
+from requests.cookies import RequestsCookieJar, merge_cookies
 
 GATEWAY_URL = os.getenv("GATEWAY_URL", "http://localhost:8080").rstrip("/")
 USERNAME = os.getenv("DEMO_USERNAME", "demo")
@@ -40,10 +41,26 @@ class LoopbackSecureCookiePolicy(DefaultCookiePolicy):
         return super().return_ok_secure(cookie, request)
 
 
+class LoopbackSession(requests.Session):
+    """Keep the loopback cookie policy on initial requests and redirects."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cookies.set_policy(LoopbackSecureCookiePolicy())
+
+    def prepare_request(self, request: requests.Request) -> requests.PreparedRequest:
+        prepared = super().prepare_request(request)
+        jar = RequestsCookieJar()
+        jar.set_policy(self.cookies.get_policy())
+        merge_cookies(jar, self.cookies)
+        merge_cookies(jar, request.cookies)
+        prepared.headers.pop("Cookie", None)
+        prepared.prepare_cookies(jar)
+        return prepared
+
+
 def create_session() -> requests.Session:
-    session = requests.Session()
-    session.cookies.set_policy(LoopbackSecureCookiePolicy())
-    return session
+    return LoopbackSession()
 
 
 def login_form(response: requests.Response):
