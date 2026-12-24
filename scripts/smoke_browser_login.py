@@ -109,8 +109,12 @@ def get_json(session: requests.Session, path: str) -> dict:
     return response.json()
 
 
-def main() -> None:
-    session = create_session()
+def login(session: requests.Session) -> requests.Response:
+    """Run the demo authorization-code login and return the final response.
+
+    Raises RuntimeError when no Keycloak login form is reachable through the
+    gateway or when Keycloak rejects the demo credentials.
+    """
     form = None
     login_response = None
     attempts = []
@@ -150,6 +154,12 @@ def main() -> None:
     response.raise_for_status()
     if login_form(response) is not None:
         raise RuntimeError("Keycloak rejected the demo login or returned the login form again")
+    return response
+
+
+def main() -> None:
+    session = create_session()
+    login(session)
 
     backend = get_json(session, "/api/backend/v1/status")
     assert backend == {"service": "backend", "status": "UP"}, backend

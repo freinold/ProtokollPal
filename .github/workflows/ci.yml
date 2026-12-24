@@ -157,6 +157,20 @@ jobs:
         run: >-
           uv run --no-project --with requests==2.34.2 --with beautifulsoup4==4.15.0
           python scripts/smoke_browser_login.py
+      - name: Wait for RustFS readiness
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:9000/health/ready >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          podman compose logs --no-color rustfs
+          exit 1
+      - name: Verify browser upload through gateway and RustFS
+        run: >-
+          uv run --no-project --with requests==2.34.2 --with beautifulsoup4==4.15.0
+          python scripts/smoke_browser_upload.py
       - name: Show stack logs on failure
         if: failure()
         run: |

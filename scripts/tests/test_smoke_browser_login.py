@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
 import requests
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,13 +18,23 @@ SPEC.loader.exec_module(smoke_browser_login)
 
 
 class FakeSession:
-    def __init__(self, responses: dict[str, requests.Response]) -> None:
+    def __init__(
+        self,
+        responses: dict[str, requests.Response],
+        post_responses: dict[str, requests.Response] | None = None,
+    ) -> None:
         self.responses = responses
+        self.post_responses = post_responses or {}
         self.requested: list[str] = []
+        self.posted: list[tuple[str, dict]] = []
 
     def get(self, url: str, **kwargs) -> requests.Response:
         self.requested.append(url)
         return self.responses[url]
+
+    def post(self, url: str, **kwargs) -> requests.Response:
+        self.posted.append((url, kwargs))
+        return self.post_responses[url]
 
 
 def html_response(url: str, html: str) -> requests.Response:
@@ -101,6 +112,69 @@ def test_create_session_uses_loopback_cookie_policy() -> None:
         )
     finally:
         session.close()
+
+
+def test_login_posts_demo_credentials_to_the_form_action() -> None:
+    authorization_url = "http://localhost:8080/oauth2/authorization/sso"
+    action_url = "http://localhost:8100/auth/realms/protokollpal/login-authenticate"
+    keycloak_response = html_response(
+        "http://localhost:8100/auth/realms/protokollpal/login",
+        '<form id="kc-form-login" action="/auth/realms/protokollpal/login-authenticate">'
+        '<input type="hidden" name="credentialId" value="hidden-value"/></form>',
+    )
+    final_response = html_response(action_url, "<html>logged in</html>")
+    session = FakeSession(
+        {
+            "http://localhost:8080/": html_response(
+                "http://localhost:8080/",
+                '<a href="/oauth2/authorization/sso">Log in with sso</a>',
+            ),
+            authorization_url: keycloak_response,
+        },
+        {action_url: final_response},
+    )
+
+    result = smoke_browser_login.login(session)
+
+    assert result is final_response
+    assert session.requested == ["http://localhost:8080/", authorization_url]
+    assert len(session.posted) == 1
+    url, kwargs = session.posted[0]
+    assert url == action_url
+    assert kwargs["data"]["username"] == smoke_browser_login.USERNAME
+    assert kwargs["data"]["password"] == smoke_browser_login.PASSWORD
+    assert kwargs["data"]["credentialId"] == "hidden-value"
+
+
+def test_login_raises_when_keycloak_returns_the_login_form_again() -> None:
+    action_url = "http://localhost:8100/auth/realms/protokollpal/login-authenticate"
+    keycloak_response = html_response(
+        "http://localhost:8100/auth/realms/protokollpal/login",
+        '<form id="kc-form-login" action="/auth/realms/protokollpal/login-authenticate"></form>',
+    )
+    session = FakeSession(
+        {
+            "http://localhost:8080/": keycloak_response,
+        },
+        {action_url: html_response(action_url, '<form id="kc-form-login"></form>')},
+    )
+
+    with pytest.raises(RuntimeError, match="rejected the demo login"):
+        smoke_browser_login.login(session)
+
+
+def test_login_raises_when_no_keycloak_form_is_reachable() -> None:
+    session = FakeSession(
+        {
+            "http://localhost:8080/": html_response("http://localhost:8080/", "<html></html>"),
+            "http://localhost:8080/api/backend/v1/status": html_response(
+                "http://localhost:8080/api/backend/v1/status", "{}"
+            ),
+        }
+    )
+
+    with pytest.raises(RuntimeError, match="Could not start browser login"):
+        smoke_browser_login.login(session)
 
 
 def test_loopback_session_sends_secure_cookie_over_http() -> None:
