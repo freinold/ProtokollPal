@@ -106,7 +106,13 @@ public class MediaUploadService {
 
     public UploadDtos.UploadResponse getUpload(UUID id, String subject) {
         MediaUpload upload = owned(id, subject);
-        return response(upload, null, currentParts(upload));
+        RustfsStorage.PresignedUpload presigned = null;
+        if (upload.mode == MediaUpload.Mode.SINGLE
+            && upload.status == MediaUpload.Status.INTENT_CREATED) {
+            requireNotExpired(upload);
+            presigned = storage.presignSingle(upload);
+        }
+        return response(upload, presigned, currentParts(upload));
     }
 
     public UploadDtos.PartUploadResponse createPartUpload(UUID id, int partNumber, String subject) {

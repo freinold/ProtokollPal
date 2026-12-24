@@ -24,6 +24,7 @@ import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.ListPartsRequest;
 import software.amazon.awssdk.services.s3.model.ListPartsResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PublicAccessBlockConfiguration;
 import software.amazon.awssdk.services.s3.model.PutBucketCorsRequest;
 import software.amazon.awssdk.services.s3.model.PutBucketVersioningRequest;
@@ -202,12 +203,30 @@ public class RustfsStorage {
     }
 
     public StoredObject headObject(MediaUpload upload) {
-        HeadObjectResponse response = execute(() -> client.headObject(HeadObjectRequest.builder()
-            .bucket(upload.bucket)
-            .key(upload.objectKey)
-            .versionId(upload.objectVersionId)
-            .build()));
-        return new StoredObject(response.contentLength(), response.versionId());
+        try {
+            HeadObjectResponse response = client.headObject(HeadObjectRequest.builder()
+                .bucket(upload.bucket)
+                .key(upload.objectKey)
+                .versionId(upload.objectVersionId)
+                .build());
+            return new StoredObject(response.contentLength(), response.versionId());
+        } catch (NoSuchKeyException error) {
+            throw missingObject(error);
+        } catch (S3Exception error) {
+            if (error.statusCode() == 404) {
+                throw missingObject(error);
+            }
+            throw storageError(error);
+        } catch (SdkException error) {
+            throw storageError(error);
+        }
+    }
+
+    private UploadException missingObject(S3Exception cause) {
+        return new UploadException(
+            HttpStatus.CONFLICT,
+            "Uploaded object does not exist",
+            cause);
     }
 
     public byte[] readPrefix(MediaUpload upload, int maximumBytes) {
@@ -228,10 +247,14 @@ public class RustfsStorage {
     }
 
     private PresignedUpload presigned(PresignedRequest request) {
-        if (!request.isBrowserExecutable()) {
+        boolean browserCompatible = request.signedHeaders().size() == 1
+            && request.signedHeaders().containsKey("host")
+            && request.signedPayload().isEmpty();
+        if (!browserCompatible) {
             throw new UploadException(
                 HttpStatus.BAD_GATEWAY,
-                "RustFS presigned URL is not browser compatible");
+                "RustFS presigned URL requires unsupported signed headers: "
+                    + request.signedHeaders().keySet());
         }
         return new PresignedUpload(request.url().toString(), request.expiration());
     }
