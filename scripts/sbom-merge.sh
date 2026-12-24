@@ -29,13 +29,28 @@ cyclonedx merge \
   --input-files "${inputs[@]}" \
   --output-file "$AGGREGATE" \
   --output-format json \
-  --output-version v1_7
+  --output-version v1_7 \
+  --group io.github.freinold.protokollpal \
+  --name ProtokollPal \
+  --version 0.1.0
+
+jq '.metadata.component.licenses = [{ "license": { "id": "MIT" } }]' \
+  "$AGGREGATE" > "$OUT/.protokollpal.cdx.json.tmp"
+mv "$OUT/.protokollpal.cdx.json.tmp" "$AGGREGATE"
+
 cyclonedx validate \
   --input-file "$AGGREGATE" \
   --input-format json \
   --input-version v1_7 \
   --fail-on-errors
-jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.7" and (.components | length > 0)' \
-  "$AGGREGATE" >/dev/null
+jq -e '
+  .bomFormat == "CycloneDX"
+  and .specVersion == "1.7"
+  and (.components | length > 0)
+  and .metadata.component.group == "io.github.freinold.protokollpal"
+  and .metadata.component.name == "ProtokollPal"
+  and .metadata.component.version == "0.1.0"
+  and .metadata.component.licenses[0].license.id == "MIT"
+' "$AGGREGATE" >/dev/null
 jq '{specVersion, componentCount: (.components | length), serviceCount: (.services // [] | length)}' \
   "$AGGREGATE"

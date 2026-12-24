@@ -20,7 +20,7 @@ Use these supported tools:
 - pnpm 12.30.1's native `pnpm sbom --lockfile-only` command for the frontend. This favors the complete cross-platform lockfile graph over host-store metadata and includes optional native packages for every locked platform. The installed `@cyclonedx/cyclonedx-npm` 7.0.1 runs `npm ls` and does not support pnpm's dependency tree, so it is not used.
 - `cyclonedx-bom` 9.0.2 against the environment produced by `uv sync --frozen` for the AI service. This version has no uv-lock subcommand; the frozen environment represents the complete locked runtime and development graph. The Python runtime is included as a platform component.
 - Syft 1.58.0 for the three application images and the RefArch Gateway, Keycloak, PostgreSQL, and RustFS images. Final-image scans include base OS packages and runtimes.
-- CycloneDX CLI 0.33.1 to merge exactly ten required inputs and validate the aggregate. Missing inputs or validation errors fail the job.
+- CycloneDX CLI 0.33.1 to merge exactly ten required inputs, set explicit ProtokollPal 0.1.0/MIT root metadata, and validate the aggregate. Missing inputs, validation errors, or incorrect root metadata fail the job.
 
 Tool downloads are version-pinned. Syft is checked against its published checksums, and the CycloneDX CLI binary has a pinned SHA-256.
 

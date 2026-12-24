@@ -31,10 +31,13 @@ missing:
   1.1.0. Image scans include base-image OS packages, runtimes, and application
   files detected by Syft.
 
-CycloneDX CLI 0.33.1 merges the documents and validates the aggregate. This
-covers ProtokollPal's application, build/development, and infrastructure
-components; GitHub Actions runner implementations remain pinned in the
-workflow rather than being represented as ProtokollPal runtime components.
+CycloneDX CLI 0.33.1 merges the documents and validates the aggregate. The
+merge sets an explicit ProtokollPal 0.1.0 root in group
+`io.github.freinold.protokollpal` with an MIT license; validation rejects
+incorrect root metadata. Frontend, backend, and AI package manifests also
+declare MIT. This covers ProtokollPal's application, build/development, and
+infrastructure components; GitHub Actions runner implementations remain pinned
+in the workflow rather than being represented as ProtokollPal runtime components.
 
 ## Reproduce locally
 

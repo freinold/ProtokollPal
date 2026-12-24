@@ -14,6 +14,12 @@
     <version>0.0.1-SNAPSHOT</version>
     <name>ProtokollPal Backend</name>
     <description>ProtokollPal domain backend</description>
+    <licenses>
+        <license>
+            <name>MIT</name>
+            <url>https://opensource.org/license/mit</url>
+        </license>
+    </licenses>
 
     <properties>
         <java.version>25</java.version>
