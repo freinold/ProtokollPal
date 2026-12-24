@@ -125,7 +125,8 @@ jobs:
           uv run --no-project --with pyyaml==6.0.5 python scripts/validate_compose.py /tmp/protokollpal-compose.yaml
       - run: podman compose build backend frontend ai
       - run: podman compose pull gateway keycloak postgres rustfs
-      - run: podman compose up -d
+      - name: Start stack with bounded dependency wait
+        run: timeout 180s podman compose up -d
       - name: Wait for RefArch gateway health
         run: |
           for attempt in $(seq 1 60); do
@@ -158,7 +159,10 @@ jobs:
           python scripts/smoke_browser_login.py
       - name: Show stack logs on failure
         if: failure()
-        run: podman compose logs --no-color
+        run: |
+          podman compose ps
+          podman ps -a --format '{{.Names}} {{.Status}}'
+          podman compose logs --no-color
       - name: Stop and remove the CI stack
         if: always()
         run: podman compose down -v

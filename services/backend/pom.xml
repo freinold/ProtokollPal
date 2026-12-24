@@ -139,25 +139,27 @@
                 <groupId>org.cyclonedx</groupId>
                 <artifactId>cyclonedx-maven-plugin</artifactId>
                 <version>2.9.3</version>
-                <configuration>
-                    <projectType>application</projectType>
-                    <schemaVersion>1.7</schemaVersion>
-                    <includeBomSerialNumber>false</includeBomSerialNumber>
-                    <includeCompileScope>true</includeCompileScope>
-                    <includeProvidedScope>true</includeProvidedScope>
-                    <includeRuntimeScope>true</includeRuntimeScope>
-                    <includeSystemScope>true</includeSystemScope>
-                    <includeTestScope>true</includeTestScope>
-                    <skipNotDeployed>false</skipNotDeployed>
-                    <outputFormat>json</outputFormat>
-                    <outputName>application.cdx</outputName>
-                </configuration>
                 <executions>
                     <execution>
+                        <id>protokollpal-full-sbom</id>
                         <phase>package</phase>
                         <goals>
                             <goal>makeAggregateBom</goal>
                         </goals>
+                        <configuration>
+                            <projectType>application</projectType>
+                            <schemaVersion>1.6</schemaVersion>
+                            <includeBomSerialNumber>false</includeBomSerialNumber>
+                            <includeCompileScope>true</includeCompileScope>
+                            <includeProvidedScope>true</includeProvidedScope>
+                            <includeRuntimeScope>true</includeRuntimeScope>
+                            <includeSystemScope>true</includeSystemScope>
+                            <includeTestScope>true</includeTestScope>
+                            <skipNotDeployed>false</skipNotDeployed>
+                            <outputDirectory>${project.build.directory}</outputDirectory>
+                            <outputFormat>json</outputFormat>
+                            <outputName>application.cdx</outputName>
+                        </configuration>
                     </execution>
                 </executions>
             </plugin>

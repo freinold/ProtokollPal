@@ -74,8 +74,11 @@ refresh-before-relay. Refresh remains production hardening work.
 CI installs Podman and `podman-compose` 1.6.0, starts a rootless Podman socket
 for Testcontainers, and uses `podman compose` for image and stack validation.
 Integration tests are not optional or silently skipped. The `containers` job
-covers machine client routes and a fresh browser authorization-code login. The
-independent `sbom` job generates and validates the full CycloneDX aggregate.
+covers machine client routes and a fresh browser authorization-code login.
+Startup is bounded to 180 seconds because the pinned provider's dependency wait
+can otherwise block indefinitely; failure output includes container health
+status and logs. The independent `sbom` job generates and validates the full
+CycloneDX aggregate.
 
 ## CycloneDX SBOM verification
 

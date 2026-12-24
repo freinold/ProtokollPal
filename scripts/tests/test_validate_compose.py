@@ -33,7 +33,8 @@ def test_project_compose_has_valid_health_dependencies_and_json() -> None:
 
 
 def test_frontend_dockerfile_healthcheck_satisfies_gateway_dependency() -> None:
-    frontend = load_compose()["services"]["frontend"]
+    frontend = copy.deepcopy(load_compose()["services"]["frontend"])
+    frontend.pop("healthcheck", None)
     assert validate_compose.has_healthcheck(frontend)
 
 

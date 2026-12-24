@@ -12,11 +12,11 @@ ProtokollPal needs an inventory of direct and transitive software components, in
 
 ## Decision
 
-Generate CycloneDX 1.7 documents in CI and merge them into `sbom/protokollpal.cdx.json`. Upload the aggregate and all input documents as the `protokollpal-sbom` artifact; do not commit generated JSON.
+Generate ecosystem and image documents with the newest specification supported by each tool, then merge them into the CycloneDX 1.7 aggregate at `sbom/protokollpal.cdx.json`. Upload the aggregate and all input documents as the `protokollpal-sbom` artifact; do not commit generated JSON.
 
 Use these supported tools:
 
-- `org.cyclonedx:cyclonedx-maven-plugin:2.9.3` with compile, provided, runtime, system, and test scopes for the backend.
+- `org.cyclonedx:cyclonedx-maven-plugin:2.9.3` with compile, provided, runtime, system, and test scopes for the backend. Version 2.9.3 supports input through CycloneDX 1.6, which CycloneDX CLI normalizes to the 1.7 aggregate. The dedicated `protokollpal-full-sbom` execution writes `target/application.cdx.json`; Spring Boot's separate default execution writes its runtime document under `target/classes/META-INF/sbom`.
 - pnpm 12.30.1's native `pnpm sbom --lockfile-only` command for the frontend. This favors the complete cross-platform lockfile graph over host-store metadata and includes optional native packages for every locked platform. The installed `@cyclonedx/cyclonedx-npm` 7.0.1 runs `npm ls` and does not support pnpm's dependency tree, so it is not used.
 - `cyclonedx-bom` 9.0.2 against the environment produced by `uv sync --frozen` for the AI service. This version has no uv-lock subcommand; the frozen environment represents the complete locked runtime and development graph. The Python runtime is included as a platform component.
 - Syft 1.58.0 for the three application images and the RefArch Gateway, Keycloak, PostgreSQL, and RustFS images. Final-image scans include base OS packages and runtimes.

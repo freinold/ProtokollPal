@@ -20,9 +20,11 @@ mvn verify
 ```
 
 `mvn package` and `mvn verify` also generate `target/application.cdx.json` with
-the CycloneDX Maven plugin. Compile, provided, runtime, system, and test scopes
-are included for the full build inventory. Repository-level scripts merge this
-document with the other ecosystem and OCI image SBOMs; see `../../sbom/README.md`.
+the dedicated `protokollpal-full-sbom` execution. Compile, provided, runtime,
+system, and test scopes are included for the full build inventory. Spring
+Boot's separate default execution writes its runtime document under
+`target/classes/META-INF/sbom`. Plugin 2.9.3 emits CycloneDX 1.6, which the
+repository-level merge normalizes to the 1.7 aggregate; see `../../sbom/README.md`.
 
 The service listens on port `8082`. Its status endpoint is `GET /v1/status`; all non-actuator endpoints require a Keycloak-issued bearer token. OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui.html` after authentication.
 

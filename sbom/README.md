@@ -3,7 +3,10 @@
 CI generates and validates a CycloneDX 1.7 aggregate at
 `sbom/protokollpal.cdx.json` and uploads it together with the ecosystem and
 image documents as the `protokollpal-sbom` workflow artifact. Generated JSON
-files are git-ignored so a stale SBOM is never committed.
+files are git-ignored so a stale SBOM is never committed. Input documents use
+the newest specification supported by each generator. Maven plugin 2.9.3 emits
+CycloneDX 1.6; CycloneDX CLI normalizes that input to the 1.7 aggregate during
+merge, which is covered by a local conversion/validation test.
 
 ## Coverage
 
