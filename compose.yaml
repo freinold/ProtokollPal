@@ -1,0 +1,248 @@
+x-refarch-gateway-config: &refarch-gateway-config |
+  {
+    "server": { "port": 8080 },
+    "spring": {
+      "session": { "timeout": "10h" },
+      "cloud": {
+        "gateway": {
+          "server": {
+            "webflux": {
+              "routes": [
+                {
+                  "id": "backend",
+                  "uri": "http://backend:8082/",
+                  "predicates": ["Path=/api/backend/**"],
+                  "filters": [
+                    "RewritePath=/api/backend/(.*), /$$1",
+                    "RemoveResponseHeader=WWW-Authenticate"
+                  ]
+                },
+                {
+                  "id": "ai",
+                  "uri": "http://ai:8000/",
+                  "predicates": ["Path=/api/ai/**"],
+                  "filters": [
+                    "RewritePath=/api/ai/(.*), /$$1",
+                    "RemoveResponseHeader=WWW-Authenticate"
+                  ]
+                },
+                {
+                  "id": "backend-client",
+                  "uri": "http://backend:8082/",
+                  "predicates": ["Path=/clients/backend/**"],
+                  "filters": [
+                    "RewritePath=/clients/backend/(.*), /$$1",
+                    "RemoveResponseHeader=WWW-Authenticate"
+                  ]
+                },
+                {
+                  "id": "ai-client",
+                  "uri": "http://ai:8000/",
+                  "predicates": ["Path=/clients/ai/**"],
+                  "filters": [
+                    "RewritePath=/clients/ai/(.*), /$$1",
+                    "RemoveResponseHeader=WWW-Authenticate"
+                  ]
+                },
+                {
+                  "id": "frontend",
+                  "uri": "http://frontend:80/",
+                  "predicates": ["Path=/**"]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "security": {
+        "oauth2": {
+          "resourceserver": {
+            "jwt": {
+              "issuer-uri": "$${KEYCLOAK_ISSUER_URI}",
+              "jwk-set-uri": "$${KEYCLOAK_JWK_SET_URI}"
+            }
+          },
+          "client": {
+            "provider": {
+              "sso": {
+                "authorization-uri": "$${KEYCLOAK_AUTHORIZATION_URI}",
+                "token-uri": "$${KEYCLOAK_TOKEN_URI}",
+                "jwk-set-uri": "$${KEYCLOAK_JWK_SET_URI}",
+                "user-info-uri": "$${KEYCLOAK_USER_INFO_URI}",
+                "user-name-attribute": "preferred_username"
+              }
+            },
+            "registration": {
+              "sso": {
+                "provider": "sso",
+                "client-id": "$${KEYCLOAK_CLIENT_ID}",
+                "client-secret": "$${KEYCLOAK_CLIENT_SECRET}",
+                "client-name": "ProtokollPal",
+                "authorization-grant-type": "authorization_code",
+                "redirect-uri": "{baseUrl}/login/oauth2/code/{registrationId}",
+                "scope": ["openid", "profile", "roles", "email", "offline_access"]
+              }
+            }
+          }
+        }
+      }
+    },
+    "refarch": {
+      "security": {
+        "public-patterns": [
+          { "pattern": "/actuator/health", "methods": ["GET"] },
+          { "pattern": "/actuator/health/**", "methods": ["GET"] },
+          { "pattern": "/actuator/info", "methods": ["GET"] }
+        ]
+      }
+    }
+  }
+
+services:
+  gateway:
+    image: ghcr.io/it-at-m/refarch/refarch-gateway:1.10.2
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_APPLICATION_JSON: *refarch-gateway-config
+      ALLOWED_ORIGINS_PUBLIC: ${ALLOWED_ORIGINS_PUBLIC:-http://localhost:8080}
+      ALLOWED_ORIGINS_CLIENTS: ${ALLOWED_ORIGINS_CLIENTS:-http://localhost:8080}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8100/auth}/realms/protokollpal
+      KEYCLOAK_AUTHORIZATION_URI: ${KEYCLOAK_EXTERNAL_URL:-http://localhost:8100/auth}/realms/protokollpal/protocol/openid-connect/auth
+      KEYCLOAK_TOKEN_URI: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8100/auth}/realms/protokollpal/protocol/openid-connect/token
+      KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8100/auth}/realms/protokollpal/protocol/openid-connect/certs
+      KEYCLOAK_USER_INFO_URI: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8100/auth}/realms/protokollpal/protocol/openid-connect/userinfo
+      KEYCLOAK_CLIENT_ID: ${KEYCLOAK_CLIENT_ID:-protokollpal-gateway}
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-protokollpal-gateway-dev-secret}
+    depends_on:
+      frontend:
+        condition: service_healthy
+      backend:
+        condition: service_healthy
+      ai:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+    expose:
+      - "80"
+
+  backend:
+    build:
+      context: ./services/backend
+    expose:
+      - "8082"
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-protokollpal}
+      DATABASE_USERNAME: ${POSTGRES_USER:-protokollpal}
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-protokollpal-dev}
+      KEYCLOAK_ISSUER_URI: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8100/auth}/realms/protokollpal
+      KEYCLOAK_JWK_SET_URI: ${KEYCLOAK_INTERNAL_URL:-http://keycloak:8100/auth}/realms/protokollpal/protocol/openid-connect/certs
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8082/actuator/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  ai:
+    build:
+      context: ./services/ai
+    expose:
+      - "8000"
+    environment:
+      APP_NAME: ProtokollPal AI
+      ENVIRONMENT: development
+      LOG_LEVEL: INFO
+      MISTRAL_API_KEY: ${MISTRAL_API_KEY:-}
+      MISTRAL_BASE_URL: ${MISTRAL_BASE_URL:-https://api.mistral.ai/v1}
+      MISTRAL_MODEL: ${MISTRAL_MODEL:-mistral-large-latest}
+      MISTRAL_TIMEOUT_SECONDS: ${MISTRAL_TIMEOUT_SECONDS:-30}
+      POSTGRES_DSN: postgresql://${POSTGRES_USER:-protokollpal}:${POSTGRES_PASSWORD:-protokollpal-dev}@postgres:5432/${POSTGRES_DB:-protokollpal}
+      POSTGRES_POOL_SIZE: "5"
+      RUSTFS_ENDPOINT: http://rustfs:9000
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-protokollpal}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-protokollpal-dev-secret}
+      RUSTFS_BUCKET: ${RUSTFS_MEDIA_BUCKET:-protokollpal-media}
+      RUSTFS_REGION: ${RUSTFS_REGION:-us-east-1}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rustfs:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    command: start-dev --import-realm
+    ports:
+      - "8100:8100"
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin-dev}
+      KC_HEALTH_ENABLED: "true"
+      KC_HTTP_PORT: "8100"
+      KC_HTTP_RELATIVE_PATH: /auth
+    volumes:
+      - ./deploy/keycloak/realm-export.json:/opt/keycloak/data/import/realm-export.json:ro
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          for path in /health/ready /auth/health/ready; do
+            if { printf "GET $$path HTTP/1.0\r\n\r\n" >&0; grep -q 200; } 0<>/dev/tcp/localhost/9000; then
+              exit 0
+            fi
+          done
+          exit 1
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+  postgres:
+    image: docker.io/library/postgres:19-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-protokollpal}
+      POSTGRES_USER: ${POSTGRES_USER:-protokollpal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-protokollpal-dev}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  rustfs:
+    image: docker.io/rustfs/rustfs:1.1.0
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-protokollpal}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-protokollpal-dev-secret}
+    volumes:
+      - rustfs-data:/data
+
+volumes:
+  postgres-data:
+  rustfs-data:

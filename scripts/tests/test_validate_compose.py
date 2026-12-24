@@ -1,0 +1,51 @@
+import copy
+import importlib.util
+from pathlib import Path
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+SPEC = importlib.util.spec_from_file_location(
+    "validate_compose", ROOT / "scripts/validate_compose.py"
+)
+assert SPEC is not None and SPEC.loader is not None
+validate_compose = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(validate_compose)
+
+
+def load_compose() -> dict:
+    return yaml.safe_load((ROOT / "compose.yaml").read_text())
+
+
+def write_compose(tmp_path: Path, compose: dict) -> Path:
+    path = tmp_path / "compose.yaml"
+    path.write_text(yaml.safe_dump(compose, sort_keys=False))
+    return path
+
+
+def validate(path: Path) -> None:
+    validate_compose.validate(path, ROOT / "deploy/keycloak/realm-export.json")
+
+
+def test_project_compose_has_valid_health_dependencies_and_json() -> None:
+    validate(ROOT / "compose.yaml")
+
+
+def test_frontend_dockerfile_healthcheck_satisfies_gateway_dependency() -> None:
+    frontend = load_compose()["services"]["frontend"]
+    assert validate_compose.has_healthcheck(frontend)
+
+
+def test_gateway_environment_accepts_compose_list_form(tmp_path: Path) -> None:
+    compose = copy.deepcopy(load_compose())
+    gateway = compose["services"]["gateway"]
+    gateway["environment"] = [f"{key}={value}" for key, value in gateway["environment"].items()]
+    validate(write_compose(tmp_path, compose))
+
+
+def test_healthy_dependency_without_any_probe_is_rejected(tmp_path: Path) -> None:
+    compose = copy.deepcopy(load_compose())
+    compose["services"]["frontend"] = {"image": "nginx:stable-alpine"}
+    with pytest.raises(ValueError, match="no Compose or Dockerfile HEALTHCHECK"):
+        validate(write_compose(tmp_path, compose))

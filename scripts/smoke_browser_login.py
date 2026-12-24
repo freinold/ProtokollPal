@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Exercise the RefArch browser OIDC login and cookie-to-token relay flow."""
+
+import json
+import os
+import time
+from urllib.parse import urljoin, urlsplit
+
+import requests
+from bs4 import BeautifulSoup
+
+GATEWAY_URL = os.getenv("GATEWAY_URL", "http://localhost:8080").rstrip("/")
+USERNAME = os.getenv("DEMO_USERNAME", "demo")
+PASSWORD = os.getenv("DEMO_PASSWORD", "demo")
+TIMEOUT = 30
+
+
+def login_form(response: requests.Response):
+    soup = BeautifulSoup(response.text, "html.parser")
+    return soup.find("form", id="kc-form-login")
+
+
+def discover_login(session: requests.Session, response: requests.Response):
+    """Find Keycloak's form, following only same-gateway OAuth2 start links."""
+    for _ in range(3):
+        form = login_form(response)
+        if form is not None:
+            return response, form
+
+        soup = BeautifulSoup(response.text, "html.parser")
+        link = soup.find(
+            "a",
+            href=lambda href: href and "/oauth2/authorization/" in href,
+        )
+        if link is None:
+            return response, None
+
+        target = urljoin(response.url, link["href"])
+        gateway = urlsplit(GATEWAY_URL)
+        candidate = urlsplit(target)
+        if (candidate.scheme, candidate.netloc) != (gateway.scheme, gateway.netloc):
+            return response, None
+
+        response = session.get(
+            target,
+            headers={"Accept": "text/html"},
+            timeout=TIMEOUT,
+        )
+        response.raise_for_status()
+
+    return response, None
+
+
+def get_json(session: requests.Session, path: str) -> dict:
+    response = session.get(
+        f"{GATEWAY_URL}{path}",
+        headers={"Accept": "application/json"},
+        timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()
+
+
+def main() -> None:
+    session = requests.Session()
+    form = None
+    login_response = None
+    attempts = []
+
+    for path in ("/", "/api/backend/v1/status"):
+        try:
+            response = session.get(
+                f"{GATEWAY_URL}{path}",
+                headers={"Accept": "text/html"},
+                timeout=TIMEOUT,
+            )
+            login_response, form = discover_login(session, response)
+        except requests.RequestException as error:
+            attempts.append(f"{path}: {error}")
+            continue
+
+        if form is not None:
+            break
+        attempts.append(f"{path}: HTTP {login_response.status_code}, no Keycloak login form")
+
+    if form is None or login_response is None:
+        raise RuntimeError("Could not start browser login; " + "; ".join(attempts))
+
+    action = form.get("action")
+    if not action:
+        raise RuntimeError("Keycloak login form has no action URL")
+
+    credentials = {
+        field["name"]: field.get("value", "") for field in form.select('input[type="hidden"][name]')
+    }
+    credentials.update({"username": USERNAME, "password": PASSWORD})
+    response = session.post(
+        urljoin(login_response.url, action),
+        data=credentials,
+        timeout=TIMEOUT,
+    )
+    response.raise_for_status()
+    if login_form(response) is not None:
+        raise RuntimeError("Keycloak rejected the demo login or returned the login form again")
+
+    backend = get_json(session, "/api/backend/v1/status")
+    assert backend == {"service": "backend", "status": "UP"}, backend
+    ai = get_json(session, "/api/ai/health")
+    assert ai.get("status") == "ok", ai
+
+    result = {"browserLogin": "ok", "backend": backend, "ai": ai}
+    refresh_after = int(os.getenv("VERIFY_TOKEN_REFRESH_SECONDS", "0"))
+    if refresh_after > 0:
+        time.sleep(refresh_after)
+        result["refreshedBackend"] = get_json(session, "/api/backend/v1/status")
+        result["tokenRefresh"] = "ok"
+
+    print(json.dumps(result, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

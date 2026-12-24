@@ -1,0 +1,29 @@
+# ProtokollPal Backend
+
+Spring Boot domain service for recordings, speaker profiles, transcript revisions, and exports.
+
+## Local commands
+
+Java 25 LTS and Maven are required when running outside containers:
+
+```bash
+mvn test
+mvn spring-boot:run
+```
+
+`mvn test` runs fast unit tests. `mvn verify` also runs the PostgreSQL Testcontainers integration test through Maven Failsafe. Configure the rootless Podman socket first as described in `docs/testing.md`:
+
+```bash
+export DOCKER_HOST=unix://${XDG_RUNTIME_DIR}/podman/podman.sock
+export TESTCONTAINERS_RYUK_DISABLED=true
+mvn verify
+```
+
+`mvn package` and `mvn verify` also generate `target/application.cdx.json` with
+the CycloneDX Maven plugin. Compile, provided, runtime, system, and test scopes
+are included for the full build inventory. Repository-level scripts merge this
+document with the other ecosystem and OCI image SBOMs; see `../../sbom/README.md`.
+
+The service listens on port `8082`. Its status endpoint is `GET /v1/status`; all non-actuator endpoints require a Keycloak-issued bearer token. OpenAPI is available at `/v3/api-docs` and Swagger UI at `/swagger-ui.html` after authentication.
+
+For non-container use, the default issuer and JWK URLs point to `http://localhost:8100/auth/realms/protokollpal`. Compose overrides them with the internal `http://keycloak:8100/auth/realms/protokollpal` URL. Configuration is environment-driven; see `src/main/resources/application.yml` and the repository-level `.env.example`.

@@ -1,0 +1,225 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: services/backend/pom.xml
+      - name: Install Podman
+        run: sudo apt-get update && sudo apt-get install -y podman
+      - name: Start rootless Podman socket
+        run: |
+          nohup podman system service --time=0 unix:///tmp/podman.sock >/tmp/podman-service.log 2>&1 &
+          ready=false
+          for attempt in {1..30}; do
+            if [ -S /tmp/podman.sock ]; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then cat /tmp/podman-service.log; exit 1; fi
+          echo "DOCKER_HOST=unix:///tmp/podman.sock" >> "$GITHUB_ENV"
+          echo "TESTCONTAINERS_RYUK_DISABLED=true" >> "$GITHUB_ENV"
+      - run: mvn -B verify
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.30.1
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm test
+      - run: pnpm build
+
+  ai:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/ai
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.14"
+          working-directory: services/ai
+          enable-cache: true
+      - name: Install Podman
+        run: sudo apt-get update && sudo apt-get install -y podman
+      - name: Start rootless Podman socket
+        run: |
+          nohup podman system service --time=0 unix:///tmp/podman.sock >/tmp/podman-service.log 2>&1 &
+          ready=false
+          for attempt in {1..30}; do
+            if [ -S /tmp/podman.sock ]; then ready=true; break; fi
+            sleep 1
+          done
+          if [ "$ready" != true ]; then cat /tmp/podman-service.log; exit 1; fi
+          echo "DOCKER_HOST=unix:///tmp/podman.sock" >> "$GITHUB_ENV"
+          echo "TESTCONTAINERS_RYUK_DISABLED=true" >> "$GITHUB_ENV"
+      - run: uv sync --frozen
+      - run: uv run --frozen --no-sync ruff check .
+      - run: uv run --frozen --no-sync ruff format --check .
+      - run: uv run --frozen --no-sync pytest
+
+  containers:
+    needs: [backend, frontend, ai]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.14"
+      - name: Test CI smoke helpers
+        run: >-
+          uv run --no-project --with pytest==9.2.0 --with pyyaml==6.0.5
+          --with requests==2.34.2 --with beautifulsoup4==4.15.0
+          pytest -q scripts/tests
+      - name: Install Podman and pinned Compose provider
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman jq curl
+          uv tool install --python 3.14 podman-compose==1.6.0
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "PODMAN_COMPOSE_PROVIDER=podman-compose" >> "$GITHUB_ENV"
+          export PATH="$HOME/.local/bin:$PATH"
+          export PODMAN_COMPOSE_PROVIDER=podman-compose
+          podman compose version
+      - name: Validate Compose and RefArch JSON
+        run: |
+          podman compose config --quiet
+          podman compose config > /tmp/protokollpal-compose.yaml
+          uv run --no-project --with pyyaml==6.0.5 python scripts/validate_compose.py /tmp/protokollpal-compose.yaml
+      - run: podman compose build backend frontend ai
+      - run: podman compose pull gateway keycloak postgres rustfs
+      - run: podman compose up -d
+      - name: Wait for RefArch gateway health
+        run: |
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8080/actuator/health >/tmp/gateway-health.json; then
+              cat /tmp/gateway-health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          podman compose logs --no-color
+          exit 1
+      - name: Get a realm token inside the container network
+        run: |
+          TOKEN_RESPONSE=$(podman compose exec -T backend curl -fsS -X POST \
+            http://keycloak:8100/auth/realms/protokollpal/protocol/openid-connect/token \
+            -u "${KEYCLOAK_TEST_CLIENT_ID:-protokollpal-test}:${KEYCLOAK_TEST_CLIENT_SECRET:-protokollpal-test-dev-secret}" \
+            -d grant_type=password -d username=demo -d password=demo)
+          TOKEN=$(printf '%s' "$TOKEN_RESPONSE" | jq -er .access_token)
+          echo "::add-mask::$TOKEN"
+          echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Verify authenticated client routes
+        run: |
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            http://localhost:8080/clients/backend/v1/status | jq -e '.service == "backend" and .status == "UP"'
+          curl -fsS -H "Authorization: Bearer $TOKEN" \
+            http://localhost:8080/clients/ai/health | jq -e '.status == "ok"'
+      - name: Verify browser authorization-code login and token relay
+        run: >-
+          uv run --no-project --with requests==2.34.2 --with beautifulsoup4==4.15.0
+          python scripts/smoke_browser_login.py
+      - name: Show stack logs on failure
+        if: failure()
+        run: podman compose logs --no-color
+      - name: Stop and remove the CI stack
+        if: always()
+        run: podman compose down -v
+
+  sbom:
+    needs: [backend, frontend, ai]
+    runs-on: ubuntu-latest
+    env:
+      SYFT_VERSION: 1.58.0
+      CYCLONEDX_CLI_VERSION: 0.33.1
+      CYCLONEDX_CLI_SHA256: bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+          cache-dependency-path: services/backend/pom.xml
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.30.1
+          run_install: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.14"
+      - name: Install Podman and verified SBOM tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y podman jq curl
+          curl -fsSL --retry 3 -o "/tmp/syft_${SYFT_VERSION}_linux_amd64.tar.gz" \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          curl -fsSL --retry 3 -o /tmp/syft-checksums.txt \
+            "https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}/syft_${SYFT_VERSION}_checksums.txt"
+          (cd /tmp && grep "syft_${SYFT_VERSION}_linux_amd64.tar.gz$" syft-checksums.txt | sha256sum -c -)
+          tar -xzf "/tmp/syft_${SYFT_VERSION}_linux_amd64.tar.gz" -C /tmp syft
+          sudo install -m 0755 /tmp/syft /usr/local/bin/syft
+          curl -fsSL --retry 3 -o /tmp/cyclonedx \
+            "https://github.com/CycloneDX/cyclonedx-cli/releases/download/v${CYCLONEDX_CLI_VERSION}/cyclonedx-linux-x64"
+          echo "${CYCLONEDX_CLI_SHA256}  /tmp/cyclonedx" | sha256sum -c -
+          sudo install -m 0755 /tmp/cyclonedx /usr/local/bin/cyclonedx
+          syft version
+          cyclonedx --version
+      - name: Generate ecosystem SBOMs
+        run: ./scripts/sbom-ecosystem.sh
+      - name: Generate application and infrastructure image SBOMs
+        run: ./scripts/sbom-images.sh
+      - name: Merge and validate the full aggregate
+        run: ./scripts/sbom-merge.sh
+      - name: Upload CycloneDX SBOMs
+        uses: actions/upload-artifact@v7
+        with:
+          name: protokollpal-sbom
+          path: |
+            sbom/*.cdx.json
+            sbom/images/*.cdx.json
+          if-no-files-found: error
+          retention-days: 14

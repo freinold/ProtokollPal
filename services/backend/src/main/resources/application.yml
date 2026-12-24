@@ -1,0 +1,38 @@
+server:
+  port: ${BACKEND_PORT:8082}
+
+spring:
+  application:
+    name: backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/protokollpal}
+    username: ${DATABASE_USERNAME:protokollpal}
+    password: ${DATABASE_PASSWORD:protokollpal-dev}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8100/auth/realms/protokollpal}
+          jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8100/auth/realms/protokollpal/protocol/openid-connect/certs}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
