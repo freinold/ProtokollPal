@@ -8,6 +8,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -18,7 +19,9 @@ class BackendApplicationIT {
 
     @Container
     @ServiceConnection
-    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("docker.io/library/postgres:19-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+        DockerImageName.parse("docker.io/library/postgres:19-alpine")
+            .asCompatibleSubstituteFor("postgres"));
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
