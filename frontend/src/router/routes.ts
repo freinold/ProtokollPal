@@ -1,6 +1,7 @@
 import type { RouteRecordRaw } from 'vue-router'
 
 import PlaceholderView from '@/views/PlaceholderView.vue'
+import UploadView from '@/views/UploadView.vue'
 
 export const routes: RouteRecordRaw[] = [
   {
@@ -10,11 +11,7 @@ export const routes: RouteRecordRaw[] = [
   {
     path: '/upload',
     name: 'upload',
-    component: PlaceholderView,
-    props: {
-      title: 'Upload',
-      description: 'Upload recordings for transcription.',
-    },
+    component: UploadView,
   },
   {
     path: '/transcripts',

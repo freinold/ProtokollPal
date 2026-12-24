@@ -21,6 +21,21 @@ spring:
           issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8100/auth/realms/protokollpal}
           jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8100/auth/realms/protokollpal/protocol/openid-connect/certs}
 
+app:
+  storage:
+    endpoint: ${RUSTFS_ENDPOINT:http://localhost:9000}
+    public-endpoint: ${RUSTFS_PUBLIC_ENDPOINT:http://localhost:9000}
+    access-key: ${RUSTFS_ACCESS_KEY:protokollpal}
+    secret-key: ${RUSTFS_SECRET_KEY:protokollpal-dev-secret}
+    bucket: ${RUSTFS_MEDIA_BUCKET:protokollpal-media}
+    region: ${RUSTFS_REGION:us-east-1}
+    cors-allowed-origins: ${RUSTFS_CORS_ALLOWED_ORIGINS:http://localhost:8080}
+  upload:
+    max-size-bytes: ${UPLOAD_MAX_SIZE_BYTES:2000000000}
+    part-size-bytes: ${UPLOAD_PART_SIZE_BYTES:16777216}
+    url-ttl: ${UPLOAD_URL_TTL:15m}
+    intent-ttl: ${UPLOAD_INTENT_TTL:24h}
+
 springdoc:
   api-docs:
     path: /v3/api-docs
