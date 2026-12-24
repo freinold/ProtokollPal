@@ -131,6 +131,38 @@ class UploadFlowIT {
     }
 
     @Test
+    void resumesSingleUploadWithFreshPresignedUrl() throws Exception {
+        byte[] content = wavBytes(46);
+        MvcResult created = createIntent(user("owner-1"), "resume.wav", content.length, "wav")
+            .andExpect(status().isCreated())
+            .andReturn();
+        String id = json(created).get("id").asText();
+
+        MvcResult resumed = mockMvc.perform(get("/v1/uploads/{id}", id).with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("INTENT_CREATED"))
+            .andExpect(jsonPath("$.uploadUrl").isNotEmpty())
+            .andReturn();
+        assertEquals(200, put(json(resumed).get("uploadUrl").asText(), content));
+
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"));
+    }
+
+    @Test
+    void rejectsCompletionBeforeAnyBytesAreUploaded() throws Exception {
+        MvcResult created = createIntent(user("owner-1"), "missing.wav", 46, "wav")
+            .andExpect(status().isCreated())
+            .andReturn();
+        String id = json(created).get("id").asText();
+
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("object")));
+    }
+
+    @Test
     void rejectsOversizeIntentSizeMismatchAndInvalidContent() throws Exception {
         createIntent(user("owner-1"), "too-large.wav", 2_000_000_001L, "wav")
             .andExpect(status().isPayloadTooLarge());
