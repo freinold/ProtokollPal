@@ -202,6 +202,25 @@ def test_expect_status_raises_without_leaking_the_url() -> None:
     assert secret_url not in message
 
 
+def test_expect_status_can_include_safe_problem_detail() -> None:
+    secret_url = "http://localhost:9000/bucket/key?X-Amz-Signature=topsecret"
+    response = fake_response(403, url=secret_url)
+    response._content = b'{"detail":"Invalid CSRF token"}'
+
+    with pytest.raises(RuntimeError) as error:
+        smoke_browser_upload.expect_status(
+            response,
+            201,
+            "create upload intent",
+            include_problem_detail=True,
+        )
+
+    message = str(error.value)
+    assert "Invalid CSRF token" in message
+    assert "topsecret" not in message
+    assert secret_url not in message
+
+
 def test_run_storage_call_returns_the_response() -> None:
     response = fake_response(200)
     assert smoke_browser_upload.run_storage_call("call", lambda: response) is response

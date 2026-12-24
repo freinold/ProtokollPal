@@ -132,12 +132,24 @@ def expect_status(
     response: requests.Response,
     expected: int | tuple[int, ...],
     what: str,
+    *,
+    include_problem_detail: bool = False,
 ) -> None:
     """Assert a status code without leaking request URLs into error messages."""
     expected_statuses = (expected,) if isinstance(expected, int) else expected
     if response.status_code not in expected_statuses:
         wanted = "/".join(str(code) for code in expected_statuses)
-        raise RuntimeError(f"{what}: expected HTTP {wanted}, got {response.status_code}")
+        message = f"{what}: expected HTTP {wanted}, got {response.status_code}"
+        if include_problem_detail:
+            try:
+                payload = response.json()
+            except ValueError:
+                payload = None
+            if isinstance(payload, dict):
+                detail = payload.get("detail") or payload.get("message")
+                if detail:
+                    message += f": {str(detail)[:500]}"
+        raise RuntimeError(message)
 
 
 def run_storage_call(what: str, call: Callable[[], requests.Response]) -> requests.Response:
@@ -248,7 +260,12 @@ def main() -> None:
     expect_status(probe, 403, "gateway POST without X-XSRF-TOKEN")
 
     intent_response = gateway.post(UPLOADS_PATH, intent_payload)
-    expect_status(intent_response, 201, "create upload intent")
+    expect_status(
+        intent_response,
+        201,
+        "create upload intent",
+        include_problem_detail=True,
+    )
     intent = intent_response.json()
     upload_id = intent["id"]
     upload_url = intent.get("uploadUrl")
