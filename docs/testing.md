@@ -58,10 +58,16 @@ uv run --no-project \
   python scripts/smoke_browser_login.py
 ```
 
-The script starts at the gateway, follows the Keycloak authorization-code login
-form, retains cookies, and calls the backend and AI `/api/*` routes. This tests
-the actual RefArch browser flow rather than only direct-access-grant bearer
-tokens. It prints response JSON, never access tokens or cookie values.
+The script starts at the gateway, follows same-gateway OAuth2 start links and
+the Keycloak authorization-code login form, retains cookies, and calls the
+backend and AI `/api/*` routes. This tests the actual RefArch browser flow rather
+than only direct-access-grant bearer tokens. It prints response JSON, never
+access tokens or cookie values.
+
+Keycloak marks localhost cookies `Secure` even on HTTP. The smoke client mirrors
+trustworthy-loopback browser behavior only for loopback URLs; non-loopback HTTP
+remains blocked by the standard cookie policy. No Keycloak security setting is
+disabled.
 
 The demo realm's access-token lifetime is 300 seconds. To exercise refresh after
 expiry explicitly, set `VERIFY_TOKEN_REFRESH_SECONDS=305` for the same command;

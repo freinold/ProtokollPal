@@ -4,6 +4,8 @@
 import json
 import os
 import time
+from http.cookiejar import DefaultCookiePolicy
+from ipaddress import ip_address
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -13,6 +15,35 @@ GATEWAY_URL = os.getenv("GATEWAY_URL", "http://localhost:8080").rstrip("/")
 USERNAME = os.getenv("DEMO_USERNAME", "demo")
 PASSWORD = os.getenv("DEMO_PASSWORD", "demo")
 TIMEOUT = 30
+
+
+def is_loopback_hostname(hostname: str | None) -> bool:
+    if not hostname:
+        return False
+    normalized = hostname.rstrip(".").lower()
+    if normalized == "localhost" or normalized.endswith(".localhost"):
+        return True
+    try:
+        return ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+class LoopbackSecureCookiePolicy(DefaultCookiePolicy):
+    """Mirror trustworthy-loopback behavior without relaxing other HTTP hosts."""
+
+    def return_ok_secure(self, cookie, request) -> bool:
+        if cookie.secure and request.type not in self.secure_protocols:
+            hostname = urlsplit(request.get_full_url()).hostname
+            if is_loopback_hostname(hostname):
+                return True
+        return super().return_ok_secure(cookie, request)
+
+
+def create_session() -> requests.Session:
+    session = requests.Session()
+    session.cookies.set_policy(LoopbackSecureCookiePolicy())
+    return session
 
 
 def login_form(response: requests.Response):
@@ -62,7 +93,7 @@ def get_json(session: requests.Session, path: str) -> dict:
 
 
 def main() -> None:
-    session = requests.Session()
+    session = create_session()
     form = None
     login_response = None
     attempts = []

@@ -1,5 +1,7 @@
 import importlib.util
+import urllib.request
 from pathlib import Path
+from types import SimpleNamespace
 
 import requests
 
@@ -76,3 +78,24 @@ def test_external_oauth2_link_is_not_followed() -> None:
     assert login_response is response
     assert form is None
     assert session.requested == []
+
+
+def test_secure_cookie_policy_only_relaxes_loopback_http() -> None:
+    policy = smoke_browser_login.LoopbackSecureCookiePolicy()
+    cookie = SimpleNamespace(secure=True)
+
+    assert policy.return_ok_secure(cookie, urllib.request.Request("http://localhost:8100/auth"))
+    assert policy.return_ok_secure(cookie, urllib.request.Request("http://127.0.0.1:8100/auth"))
+    assert not policy.return_ok_secure(cookie, urllib.request.Request("http://example.com/auth"))
+    assert policy.return_ok_secure(cookie, urllib.request.Request("https://example.com/auth"))
+
+
+def test_create_session_uses_loopback_cookie_policy() -> None:
+    session = smoke_browser_login.create_session()
+    try:
+        assert isinstance(
+            session.cookies.get_policy(),
+            smoke_browser_login.LoopbackSecureCookiePolicy,
+        )
+    finally:
+        session.close()
