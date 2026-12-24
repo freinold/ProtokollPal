@@ -78,6 +78,21 @@ def test_demo_user_has_stable_keycloak_subject_id() -> None:
     assert demo_user.get("id") == "708334d1-7b71-4671-8746-87adfdae5a2c"
 
 
+def test_realm_clients_include_the_basic_subject_scope() -> None:
+    realm = json.loads((ROOT / "deploy/keycloak/realm-export.json").read_text())
+    basic = next(
+        (scope for scope in realm.get("clientScopes", []) if scope.get("name") == "basic"),
+        None,
+    )
+
+    assert basic is not None
+    mappers = {mapper["protocolMapper"]: mapper for mapper in basic["protocolMappers"]}
+    assert mappers["oidc-sub-mapper"]["config"]["access.token.claim"] == "true"
+    assert "basic" in realm["defaultDefaultClientScopes"]
+    for client in realm["clients"]:
+        assert "basic" in client["defaultClientScopes"]
+
+
 def test_keycloak_issuer_uses_fixed_external_hostname() -> None:
     compose = load_compose()
     services = compose["services"]
