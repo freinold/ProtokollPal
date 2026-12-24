@@ -17,7 +17,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
-import org.testcontainers.containers.DockerContainer;
+import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -59,7 +59,8 @@ class UploadFlowIT {
             .asCompatibleSubstituteFor("postgres"));
 
     @Container
-    static final DockerContainer RUSTFS = new DockerContainer("docker.io/rustfs/rustfs:1.1.0")
+    static final GenericContainer<?> RUSTFS = new GenericContainer<>(
+        DockerImageName.parse("docker.io/rustfs/rustfs:1.1.0"))
         .withEnv("RUSTFS_ACCESS_KEY", ACCESS_KEY)
         .withEnv("RUSTFS_SECRET_KEY", SECRET_KEY)
         .withExposedPorts(9000)
