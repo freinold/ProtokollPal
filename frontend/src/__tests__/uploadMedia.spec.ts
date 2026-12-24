@@ -1,16 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type {
-  MediaFormat,
-  UploadApi,
-  UploadIntent,
-  UploadProgress,
-} from '@/api/uploads'
-import {
-  MAX_UPLOAD_SIZE_BYTES,
-  uploadMediaFile,
-  validateMediaFile,
-} from '@/uploads/uploadMedia'
+import type { MediaFormat, UploadApi, UploadIntent, UploadProgress } from '@/api/uploads'
+import { MAX_UPLOAD_SIZE_BYTES, uploadMediaFile, validateMediaFile } from '@/uploads/uploadMedia'
 
 const wavFormat: MediaFormat = {
   id: 'wav',
@@ -116,11 +107,7 @@ describe('uploadMediaFile', () => {
       sizeBytes: file.size,
       format: 'wav',
     })
-    expect(api.putWithProgress).toHaveBeenCalledWith(
-      single.uploadUrl,
-      file,
-      expect.any(Function),
-    )
+    expect(api.putWithProgress).toHaveBeenCalledWith(single.uploadUrl, file, expect.any(Function))
     expect(api.completeUpload).toHaveBeenCalledWith(single.id)
     expect(completed.status).toBe('COMPLETED')
     expect(events.some((event) => event.stage === 'uploading' && event.fraction === 0.5)).toBe(true)
@@ -136,9 +123,9 @@ describe('uploadMediaFile', () => {
       .mockResolvedValueOnce(undefined)
       .mockRejectedValueOnce(new Error('connection lost'))
 
-    await expect(
-      uploadMediaFile({ file, formats, api: firstApi }),
-    ).rejects.toThrow('connection lost')
+    await expect(uploadMediaFile({ file, formats, api: firstApi })).rejects.toThrow(
+      'connection lost',
+    )
     expect(window.localStorage.length).toBe(1)
     expect(firstApi.completeUpload).not.toHaveBeenCalled()
 
