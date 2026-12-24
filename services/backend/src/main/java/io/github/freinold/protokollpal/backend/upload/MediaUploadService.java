@@ -144,7 +144,7 @@ public class MediaUploadService {
         if (upload.status != MediaUpload.Status.VALIDATING) {
             upload.status = MediaUpload.Status.VALIDATING;
             upload.errorMessage = null;
-            repository.save(upload);
+            upload = repository.save(upload);
         }
 
         try {
@@ -156,12 +156,13 @@ public class MediaUploadService {
                     String completedVersion = storage.completeMultipartUpload(upload, parts);
                     if (hasText(completedVersion)) {
                         upload.objectVersionId = completedVersion;
+                        upload = repository.save(upload);
                     }
                 }
                 stored = storage.headObject(upload);
                 pinVersion(upload, stored);
                 upload.actualSizeBytes = stored.sizeBytes();
-                repository.save(upload);
+                upload = repository.save(upload);
             } else {
                 stored = storage.headObject(upload);
                 pinVersion(upload, stored);
@@ -173,10 +174,7 @@ public class MediaUploadService {
                 stored.sizeBytes(),
                 properties.maxSizeBytes());
             byte[] prefix = storage.readPrefix(upload, CONTENT_PREFIX_BYTES);
-            MediaFormatDefinition format = formats.findById(upload.mediaFormat)
-                .orElseThrow(() -> new UploadException(
-                    HttpStatus.UNPROCESSABLE_ENTITY,
-                    "Declared media format is not registered"));
+            MediaFormatDefinition format = registeredFormat(upload.mediaFormat);
             if (!format.matches(prefix)) {
                 throw new UploadException(
                     HttpStatus.UNPROCESSABLE_ENTITY,
@@ -188,7 +186,8 @@ public class MediaUploadService {
             upload.status = MediaUpload.Status.COMPLETED;
             upload.completedAt = clock.instant();
             upload.errorMessage = null;
-            return response(repository.save(upload), null, List.of());
+            upload = repository.save(upload);
+            return response(upload, null, List.of());
         } catch (UploadException error) {
             if (isFinalValidation(error)) {
                 markFailed(upload, error);
@@ -294,6 +293,13 @@ public class MediaUploadService {
                     "Multipart part " + partNumber + " has an unexpected size");
             }
         }
+    }
+
+    private MediaFormatDefinition registeredFormat(String formatId) {
+        return formats.findById(formatId)
+            .orElseThrow(() -> new UploadException(
+                HttpStatus.UNPROCESSABLE_ENTITY,
+                "Declared media format is not registered"));
     }
 
     private void pinVersion(MediaUpload upload, RustfsStorage.StoredObject stored) {

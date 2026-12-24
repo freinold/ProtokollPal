@@ -23,12 +23,15 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.UUID;
@@ -36,6 +39,7 @@ import java.util.UUID;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -74,6 +78,9 @@ class UploadFlowIT {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private S3Client s3Client;
 
     private MockMvc mockMvc;
     private HttpClient httpClient;
@@ -273,6 +280,108 @@ class UploadFlowIT {
         mockMvc.perform(post("/v1/uploads/{id}/abort", json(single).get("id").asText())
                 .with(user("owner-1")))
             .andExpect(status().isConflict());
+    }
+
+    @Test
+    void completedOriginalKeepsItsValidatedVersionAfterOverwrite() throws Exception {
+        byte[] original = wavBytes(46);
+        MvcResult created = createIntent(user("owner-1"), "versioned.wav", original.length, "wav")
+            .andExpect(status().isCreated())
+            .andReturn();
+        JsonNode intent = json(created);
+        String id = intent.get("id").asText();
+        String uploadUrl = intent.get("uploadUrl").asText();
+        assertEquals(200, put(uploadUrl, original));
+
+        MvcResult completed = mockMvc.perform(post("/v1/uploads/{id}/complete", id)
+                .with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andReturn();
+        String versionId = json(completed).get("objectVersionId").asText();
+
+        assertEquals(200, put(uploadUrl, wavBytes(47)));
+
+        mockMvc.perform(get("/v1/uploads/{id}", id).with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.objectVersionId").value(versionId))
+            .andExpect(jsonPath("$.actualSizeBytes").value(original.length));
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.objectVersionId").value(versionId))
+            .andExpect(jsonPath("$.actualSizeBytes").value(original.length));
+
+        Map<String, Object> row = jdbcTemplate.queryForMap(
+            "SELECT bucket, object_key FROM media_upload WHERE id = ?",
+            UUID.fromString(id));
+        String bucket = (String) row.get("bucket");
+        String objectKey = (String) row.get("object_key");
+        HeadObjectResponse pinned = s3Client.headObject(builder -> builder
+            .bucket(bucket)
+            .key(objectKey)
+            .versionId(versionId));
+        HeadObjectResponse latest = s3Client.headObject(builder -> builder
+            .bucket(bucket)
+            .key(objectKey));
+        assertEquals(Long.valueOf(original.length), pinned.contentLength());
+        assertEquals(Long.valueOf(47), latest.contentLength());
+        assertNotEquals(versionId, latest.versionId());
+    }
+
+    @Test
+    void recoversFromIncompleteAndWrongSizedMultipartParts() throws Exception {
+        byte[] content = wavBytes(PART_SIZE + 2);
+        MvcResult created = createIntent(user("owner-1"), "recover.wav", content.length, "wav")
+            .andExpect(status().isCreated())
+            .andReturn();
+        String id = json(created).get("id").asText();
+
+        MvcResult firstPart = mockMvc.perform(post("/v1/uploads/{id}/parts/1", id)
+                .with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andReturn();
+        assertEquals(200, put(json(firstPart).get("uploadUrl").asText(),
+            Arrays.copyOfRange(content, 0, PART_SIZE)));
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("incomplete")));
+
+        MvcResult wrongSecondPart = mockMvc.perform(post("/v1/uploads/{id}/parts/2", id)
+                .with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andReturn();
+        assertEquals(200, put(json(wrongSecondPart).get("uploadUrl").asText(),
+            Arrays.copyOfRange(content, PART_SIZE, PART_SIZE + 1)));
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("unexpected size")));
+
+        MvcResult correctSecondPart = mockMvc.perform(post("/v1/uploads/{id}/parts/2", id)
+                .with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andReturn();
+        assertEquals(200, put(json(correctSecondPart).get("uploadUrl").asText(),
+            Arrays.copyOfRange(content, PART_SIZE, content.length)));
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("COMPLETED"))
+            .andExpect(jsonPath("$.actualSizeBytes").value(content.length));
+    }
+
+    @Test
+    void rejectsExpiredSingleUploadIntents() throws Exception {
+        MvcResult created = createIntent(user("owner-1"), "expired.wav", 46, "wav")
+            .andExpect(status().isCreated())
+            .andReturn();
+        String id = json(created).get("id").asText();
+        jdbcTemplate.update(
+            "UPDATE media_upload SET expires_at = ? WHERE id = ?",
+            Instant.now().minusSeconds(60),
+            UUID.fromString(id));
+
+        mockMvc.perform(get("/v1/uploads/{id}", id).with(user("owner-1")))
+            .andExpect(status().isGone());
+        mockMvc.perform(post("/v1/uploads/{id}/complete", id).with(user("owner-1")))
+            .andExpect(status().isGone());
     }
 
     private ResultActions createIntent(
