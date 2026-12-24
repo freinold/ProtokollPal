@@ -147,6 +147,21 @@ jobs:
           TOKEN=$(printf '%s' "$TOKEN_RESPONSE" | jq -er .access_token)
           echo "::add-mask::$TOKEN"
           echo "TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Verify realm token subject
+        run: |
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+
+          payload = os.environ["TOKEN"].split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+          expected = "708334d1-7b71-4671-8746-87adfdae5a2c"
+          if claims.get("sub") != expected:
+              raise SystemExit(f"Unexpected realm token subject; claims: {sorted(claims)}")
+          print("Realm token subject verified")
+          PY
       - name: Verify authenticated client routes
         run: |
           curl -fsS -H "Authorization: Bearer $TOKEN" \
