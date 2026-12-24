@@ -375,7 +375,7 @@ class UploadFlowIT {
         String id = json(created).get("id").asText();
         jdbcTemplate.update(
             "UPDATE media_upload SET expires_at = ? WHERE id = ?",
-            Instant.now().minusSeconds(60),
+            java.sql.Timestamp.from(Instant.now().minusSeconds(60)),
             UUID.fromString(id));
 
         mockMvc.perform(get("/v1/uploads/{id}", id).with(user("owner-1")))
