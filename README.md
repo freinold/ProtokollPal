@@ -89,4 +89,4 @@ The credentials in `.env.example` and `deploy/keycloak/realm-export.json`, inclu
 
 Voice recordings and reference profiles can be sensitive or biometric data. Retention, consent, deletion, and remote-provider data-processing rules must be defined before production use.
 
-No open-source license has been selected yet.
+ProtokollPal is released under the [MIT License](LICENSE).
