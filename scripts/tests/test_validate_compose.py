@@ -1,5 +1,6 @@
 import copy
 import importlib.util
+import json
 from pathlib import Path
 
 import pytest
@@ -50,3 +51,12 @@ def test_healthy_dependency_without_any_probe_is_rejected(tmp_path: Path) -> Non
     compose["services"]["frontend"] = {"image": "docker.io/library/nginx:stable-alpine"}
     with pytest.raises(ValueError, match="no Compose or Dockerfile HEALTHCHECK"):
         validate(write_compose(tmp_path, compose))
+
+
+def test_demo_user_has_realm_offline_access_role() -> None:
+    realm = json.loads((ROOT / "deploy/keycloak/realm-export.json").read_text())
+    realm_roles = {role["name"] for role in realm["roles"]["realm"]}
+    demo_user = next(user for user in realm["users"] if user["username"] == "demo")
+
+    assert "offline_access" in realm_roles
+    assert "offline_access" in demo_user["realmRoles"]

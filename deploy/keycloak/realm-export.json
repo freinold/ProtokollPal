@@ -14,7 +14,8 @@
   "roles": {
     "realm": [
       { "name": "user" },
-      { "name": "admin" }
+      { "name": "admin" },
+      { "name": "offline_access" }
     ]
   },
   "clients": [
@@ -86,7 +87,8 @@
         }
       ],
       "realmRoles": [
-        "user"
+        "user",
+        "offline_access"
       ],
       "requiredActions": []
     }
