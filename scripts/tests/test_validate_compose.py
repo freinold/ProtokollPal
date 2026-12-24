@@ -62,6 +62,15 @@ def test_demo_user_has_realm_offline_access_role() -> None:
     assert "offline_access" in demo_user["realmRoles"]
 
 
+def test_backend_and_ai_share_the_configured_media_bucket() -> None:
+    services = load_compose()["services"]
+    expected = "${RUSTFS_MEDIA_BUCKET:-protokollpal-media}"
+
+    assert services["backend"]["environment"].get("RUSTFS_MEDIA_BUCKET") == expected
+    assert services["ai"]["environment"].get("RUSTFS_BUCKET") == expected
+    assert "RUSTFS_BUCKET" not in services["backend"]["environment"]
+
+
 def test_keycloak_issuer_uses_fixed_external_hostname() -> None:
     compose = load_compose()
     services = compose["services"]
