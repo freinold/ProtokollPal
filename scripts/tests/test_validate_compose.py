@@ -60,3 +60,14 @@ def test_demo_user_has_realm_offline_access_role() -> None:
 
     assert "offline_access" in realm_roles
     assert "offline_access" in demo_user["realmRoles"]
+
+
+def test_keycloak_issuer_uses_fixed_external_hostname() -> None:
+    compose = load_compose()
+    services = compose["services"]
+    external_url = "${KEYCLOAK_EXTERNAL_URL:-http://localhost:8100/auth}"
+    external_issuer = f"{external_url}/realms/protokollpal"
+
+    assert services["keycloak"]["environment"].get("KC_HOSTNAME") == external_url
+    assert services["gateway"]["environment"].get("KEYCLOAK_ISSUER_URI") == external_issuer
+    assert services["backend"]["environment"].get("KEYCLOAK_ISSUER_URI") == external_issuer

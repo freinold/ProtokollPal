@@ -21,7 +21,7 @@ Do not maintain a ProtokollPal gateway source directory, gateway Dockerfile, or 
 - ProtokollPal inherits RefArch's maintained security filters and operational endpoints instead of reimplementing them.
 - Gateway upgrades are deliberate image-version changes.
 - Route and identity-provider configuration must be tested against the actual image with Testcontainers/Podman, especially issuer consistency, health patterns, and authenticated client routes.
-- Browser authorization uses the external Keycloak URL; token, JWK, user-info, and issuer validation use the internal container URL so token issuers remain consistent.
+- Browser authorization and issuer validation use the fixed external Keycloak URL. Token, JWK, and user-info endpoints use the internal container URL; Keycloak's fixed `KC_HOSTNAME` keeps the token issuer identical across both views.
 - Secrets are passed as plain environment variables and resolved as Spring placeholders after JSON parsing, not interpolated into JSON text.
 - Application services remain in the ProtokollPal monorepo; the gateway is an external, versioned component.
 - The demo realm does not enforce PKCE until authorization-code/PKCE interoperability with the pinned gateway is proven. CI exercises a fresh browser authorization-code login and cookie-to-token relay. Refresh-before-relay has an optional expiry smoke test but is not enabled in the default CI run and remains production hardening work.
