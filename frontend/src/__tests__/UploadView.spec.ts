@@ -186,4 +186,29 @@ describe('UploadView', () => {
     expect(wrapper.text()).toContain('Upload canceled')
     expect(window.localStorage.length).toBe(0)
   })
+
+  it('keeps the resumable session when canceling fails', async () => {
+    const multipart = intent({
+      declaredSizeBytes: 12,
+      mode: 'MULTIPART',
+      partSizeBytes: 5,
+      totalParts: 3,
+      uploadUrl: null,
+    })
+    const api = apiFor(multipart)
+    vi.mocked(api.putWithProgress).mockImplementation(() => new Promise<void>(() => {}))
+    vi.mocked(api.abortUpload).mockRejectedValue(new Error('abort failed'))
+    mocks.api = api
+    const wrapper = await mountView()
+    await selectFile(wrapper, mediaFile('voice.wav'))
+    await findButton(wrapper, 'Upload')?.trigger('click')
+    await flushPromises()
+
+    await findButton(wrapper, 'Cancel upload')?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('abort failed')
+    expect(findButton(wrapper, 'Retry')).toBeDefined()
+    expect(window.localStorage.length).toBe(1)
+  })
 })

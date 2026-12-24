@@ -12,7 +12,7 @@ export type UploadMode = 'SINGLE' | 'MULTIPART'
  * known values while tolerating statuses a newer backend may introduce.
  */
 export type UploadStatus =
-  'INTENT_CREATED' | 'UPLOADING' | 'COMPLETED' | 'ABORTED' | 'FAILED' | (string & {})
+  'INTENT_CREATED' | 'UPLOADING' | 'VALIDATING' | 'COMPLETED' | 'ABORTED' | 'FAILED' | (string & {})
 
 export interface UploadPart {
   partNumber: number

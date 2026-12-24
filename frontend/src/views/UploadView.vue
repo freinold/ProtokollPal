@@ -119,9 +119,9 @@ async function cancelUpload() {
     return
   }
   activeRun += 1
-  clearUploadSession()
   try {
     await api.abortUpload(uploadId)
+    clearUploadSession()
     state.value = 'idle'
     progress.value = null
     noticeMessage.value = 'Upload canceled. You can start a new upload.'
